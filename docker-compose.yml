@@ -196,8 +196,11 @@ services:
       # IAM resolves it from its OWN env at apply time and sets it on the
       # client, which is what makes the secret knowable to both sides.
       - IVY_EVENTS_BE_SVC_SECRET=${IVY_EVENTS_BE_SVC_SECRET:-ivy-events-be-local-secret}
-      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-}
-      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-}
+      # Placeholders when .env has no Google pair: an empty value made IAM
+      # refuse the WHOLE manifest (no realm changes at all). With these the
+      # rest provisions; only "Continue with Google" fails locally.
+      - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-local-google-not-configured}
+      - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-local-google-not-configured}
       # Route public-auth emails through zm-notification-service over Kafka
       # (async). Locally Kafka is present, so turn events ON here.
       - KAFKA_BOOTSTRAP=kafka:29092
