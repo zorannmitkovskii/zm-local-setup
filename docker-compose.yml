@@ -143,8 +143,8 @@ services:
       # Kafka DOCKER listener on the compose network.
       - KAFKA_BOOTSTRAP=kafka:29092
       - NOTIFICATION_TOPIC=zm.notifications.v1
-      # ZeptoMail from-address/name (secret is baked as a default in the
-      # service's application.yml — this service is its single owner now).
+      # ZeptoMail: the key comes from .env (git-ignored). Empty = no mail goes out.
+      - ZEPTO_TOKEN=${ZEPTO_TOKEN:-}
       - ZEPTO_FROM_ADDRESS=${ZEPTO_FROM_ADDRESS:-noreply@ivyevents.mk}
       - ZEPTO_FROM_NAME=${ZEPTO_FROM_NAME:-Ivy Events}
     depends_on:

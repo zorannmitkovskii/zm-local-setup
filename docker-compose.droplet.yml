@@ -4,12 +4,12 @@
 # deployed via their own docker-run workflows and are NOT managed here).
 #
 # Usage on a droplet:
-#   # optional per-env overrides (prod: real ZeptoMail token, etc.)
-#   #   echo 'ZEPTO_TOKEN=Zoho-enczapikey ...' > .env
+#   # the ZeptoMail key goes in notification.env next to this file, no quotes:
+#   #   ZEPTO_TOKEN=Zoho-enczapikey ...
 #   docker compose -f docker-compose.droplet.yml pull
 #   docker compose -f docker-compose.droplet.yml up -d
 #
-# Test vs prod differ only by the .env values (and which droplet you run on).
+# Test vs prod differ only by the notification.env values (and which droplet you run on).
 
 services:
   # ── Kafka (KRaft single-node) — internal listener only; only containers
@@ -65,10 +65,9 @@ services:
       - SERVER_PORT=8384
       - KAFKA_BOOTSTRAP=zm-kafka:9092
       - NOTIFICATION_TOPIC=zm.notifications.v1
-    # ZeptoMail token/from ship as working defaults baked into the image, so
-    # TEST needs nothing. For PROD, drop a `notification.env` next to this file
-    # with the real values (ZEPTO_TOKEN=..., ZEPTO_FROM_ADDRESS=...). Optional —
-    # if the file is absent it's ignored and the baked defaults apply.
+    # The image carries no ZeptoMail key. Put ZEPTO_TOKEN=... in a
+    # `notification.env` next to this file; without it the service runs, but no
+    # mail goes out. ZEPTO_FROM_ADDRESS and ZEPTO_FROM_NAME have defaults.
     env_file:
       - path: notification.env
         required: false
