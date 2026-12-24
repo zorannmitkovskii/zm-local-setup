@@ -25,11 +25,9 @@ Open **http://localhost:5173**.
 | Ivy Events (API) | http://localhost:8081 | |
 | Restaurant menus (web) | http://localhost:5174 | separate product |
 | Restaurant menus (API) | http://localhost:8585 | |
-| zm-iam-service | http://localhost:8282 | login, registration, password reset |
+| zm-iam-service | http://localhost:8282 | login, registration, password reset; sends the code mails itself |
 | zm-organization-service | http://localhost:8484 | organizations, collaborator invites |
-| zm-notification-service | http://localhost:8384 | consumes email events off Kafka |
 | Keycloak | http://localhost:8181 | `admin` / `admin` |
-| Kafka UI | http://localhost:8090 | inspect the event topics |
 | Postgres | localhost:5432 | `postgres` / `postgres` |
 | Redis | localhost:6379 | seating edit locks |
 | nginx | http://localhost | optional edge, proxies `/api` |
@@ -47,7 +45,7 @@ One database per service — the platform rule that no service reads another's:
 ## Prerequisites
 
 - Docker Desktop (or Docker Engine + Compose v2), ~6 GB free for images
-- Ports `80, 443, 5173, 5174, 5432, 6379, 8081, 8090, 8181, 8282, 8384, 8484, 8585, 9092, 9093` free.
+- Ports `80, 443, 5173, 5174, 5432, 6379, 8081, 8181, 8282, 8484, 8585` free.
   Every one of them is overridable in `.env` — see `.env.example`.
 
 ## Signing in
@@ -96,7 +94,7 @@ Four realm roles, and two of them are easy to confuse:
 ```bash
 docker compose stop         # pause, state preserved
 docker compose down         # remove containers, volumes survive
-docker compose down -v      # ALSO wipe volumes — databases, Kafka, uploads
+docker compose down -v      # ALSO wipe volumes — databases, uploads
 ```
 
 `down -v` is the reset that actually resets: Postgres re-runs `init/01-init.sql`
@@ -157,7 +155,10 @@ is safe to re-run and nobody has to destroy their data to gain a database.
   and that `REDIS_HOST=redis` is still on ivy-events-be.
 - **Canonical URLs say ivyevents.mk** — `PUBLIC_BASE_URL` is unset. Every SEO tag
   and the sitemap are built from it, and it is only visible in page source.
-- **Kafka log corrupt** — `docker compose down -v`. Local event data is disposable.
+- **No sign-up code arrives** — by default IAM only writes it to its log:
+  `docker compose logs zm-iam-service | grep EmailSender`. To send real mail set
+  `IAM_NOTIFICATIONS_MODE=direct` and `ZEPTO_TOKEN` in `.env` (without the token IAM
+  refuses to start). Mails that could not be sent wait in `iam_db.auth_mail_queue`.
 - **Connect to Postgres** — `docker exec -it zm_postgres psql -U postgres -c "\l"`.
 
 ## Memory budget
@@ -166,9 +167,8 @@ The full stack is roughly 4 GB with every service running. Stop what you are not
 testing:
 
 ```bash
-docker compose stop zm-menu-service zm-menu-fe kafka-ui nginx
+docker compose stop zm-menu-service zm-menu-fe nginx
 ```
 
-Ivy needs postgres, keycloak, redis, kafka, zm-iam-service,
-zm-organization-service, ivy-events-be and ivy-events-fe. The menu product and
-Kafka UI are independent of it.
+Ivy needs postgres, keycloak, redis, zm-iam-service,
+zm-organization-service, ivy-events-be and ivy-events-fe. The menu product is independent of it.

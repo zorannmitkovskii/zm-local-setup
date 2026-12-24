@@ -3,7 +3,7 @@
 #   docker compose -f docker-compose.yml -f docker-compose.e2e.yml up -d --build
 #
 # Everything is the real stack except the mail provider: both ZeptoMail clients
-# (zm-notification-service and ivy-events-be) are pointed at fake-zepto, which
+# (zm-iam-service and ivy-events-be) are pointed at fake-zepto, which
 # keeps the messages so the browser tests can read codes and invite links.
 # Never use this file on a server.
 services:
@@ -17,8 +17,9 @@ services:
       - "8099:8099"
     restart: unless-stopped
 
-  zm-notification-service:
+  zm-iam-service:
     environment:
+      - IAM_NOTIFICATIONS_MODE=direct
       - ZEPTO_BASE_URL=http://fake-zepto:8099
       - ZEPTO_TOKEN=fake-e2e
     depends_on:

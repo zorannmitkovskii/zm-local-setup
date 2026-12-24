@@ -75,30 +75,6 @@ services:
       - ./keycloak/bootstrap.sh:/bootstrap/bootstrap.sh:ro
     restart: "no"
 
-  kafka:
-    image: apache/kafka:3.7.1
-    container_name: zm_kafka
-    ports:
-      - "${KAFKA_PORT:-9092}:9092"
-    environment:
-      # KRaft single-node (combined broker + controller)
-      - KAFKA_NODE_ID=1
-      - KAFKA_PROCESS_ROLES=broker,controller
-      - KAFKA_CONTROLLER_QUORUM_VOTERS=1@localhost:9093
-      - KAFKA_LISTENERS=HOST://0.0.0.0:9092,DOCKER://0.0.0.0:29092,CONTROLLER://0.0.0.0:9093
-      - KAFKA_ADVERTISED_LISTENERS=HOST://localhost:9092,DOCKER://kafka:29092
-      - KAFKA_LISTENER_SECURITY_PROTOCOL_MAP=CONTROLLER:PLAINTEXT,HOST:PLAINTEXT,DOCKER:PLAINTEXT
-      - KAFKA_CONTROLLER_LISTENER_NAMES=CONTROLLER
-      - KAFKA_INTER_BROKER_LISTENER_NAME=DOCKER
-      - KAFKA_OFFSETS_TOPIC_REPLICATION_FACTOR=1
-      - KAFKA_TRANSACTION_STATE_LOG_REPLICATION_FACTOR=1
-      - KAFKA_TRANSACTION_STATE_LOG_MIN_ISR=1
-      - KAFKA_GROUP_INITIAL_REBALANCE_DELAY_MS=0
-      - KAFKA_LOG_DIRS=/var/lib/kafka/data
-    volumes:
-      - kafka_data:/var/lib/kafka/data
-    restart: unless-stopped
-
   # Edit locks for the seating editor (ivy-events, IVY-504). Deliberately not
   # persisted: a lock that survives a restart is a lock nobody can release, and
   # the whole point of one is that it expires.
@@ -115,42 +91,10 @@ services:
       retries: 5
     restart: unless-stopped
 
-  kafka-ui:
-    image: provectuslabs/kafka-ui:latest
-    container_name: zm_kafka_ui
-    ports:
-      - "${KAFKA_UI_PORT:-8090}:8080"
-    environment:
-      - KAFKA_CLUSTERS_0_NAME=local
-      - KAFKA_CLUSTERS_0_BOOTSTRAPSERVERS=kafka:29092
-      - DYNAMIC_CONFIG_ENABLED=true
-    depends_on:
-      - kafka
-    restart: unless-stopped
-
   # ───────────────────────────────────────────────────────────────
   # Application services (built in Docker — JDK 21 lives in the image,
   # host Java version is irrelevant)
   # ───────────────────────────────────────────────────────────────
-  zm-notification-service:
-    build:
-      context: ../zm-notification-service
-    container_name: zm_notification_service
-    ports:
-      - "${NOTIFICATION_PORT:-8384}:8384"
-    environment:
-      - SERVER_PORT=8384
-      # Kafka DOCKER listener on the compose network.
-      - KAFKA_BOOTSTRAP=kafka:29092
-      - NOTIFICATION_TOPIC=zm.notifications.v1
-      # ZeptoMail: the key comes from .env (git-ignored). Empty = no mail goes out.
-      - ZEPTO_TOKEN=${ZEPTO_TOKEN:-}
-      - ZEPTO_FROM_ADDRESS=${ZEPTO_FROM_ADDRESS:-noreply@ivyevents.mk}
-      - ZEPTO_FROM_NAME=${ZEPTO_FROM_NAME:-Ivy Events}
-    depends_on:
-      - kafka
-    restart: unless-stopped
-
   zm-iam-service:
     build:
       context: ../zm-iam-service
@@ -171,6 +115,11 @@ services:
       - KEYCLOAK_ADMIN_REALM=master
       - IAM_SELF_BOOTSTRAP_ENABLED=true
       - IAM_ZM_SERVICES_REALM=zm-services
+      # ivy-events-be reaches users only through /internal (IVA-9). Its tokens
+      # carry Keycloak's public address, which this container cannot open, so
+      # the keys are read on the inside. Same pair as zm-organization-service.
+      - IAM_INTERNAL_ISSUER_URI=http://localhost:${KEYCLOAK_PORT:-8181}/realms/zm-services
+      - IAM_INTERNAL_JWK_SET_URI=http://keycloak:8080/realms/zm-services/protocol/openid-connect/certs
       # MENU-01: the public-auth flow needs to know which realm a menu-domain
       # request belongs to, and which public client to use for the password
       # grant in that realm. Without both, signup and login for the menu
@@ -201,11 +150,16 @@ services:
       # rest provisions; only "Continue with Google" fails locally.
       - GOOGLE_CLIENT_ID=${GOOGLE_CLIENT_ID:-local-google-not-configured}
       - GOOGLE_CLIENT_SECRET=${GOOGLE_CLIENT_SECRET:-local-google-not-configured}
-      # Route public-auth emails through zm-notification-service over Kafka
-      # (async). Locally Kafka is present, so turn events ON here.
-      - KAFKA_BOOTSTRAP=kafka:29092
-      - IAM_NOTIFICATIONS_VIA_EVENTS=true
-      - NOTIFICATION_TOPIC=zm.notifications.v1
+      # Public-auth mails (verification code, reset code, "password changed").
+      #   log     (default) the mail is written to the IAM log, nothing is sent:
+      #           read the code with `docker compose logs zm-iam-service`.
+      #   direct  IAM sends through ZeptoMail from its own queue (auth_mail_queue).
+      #           Needs ZEPTO_TOKEN in .env, or IAM refuses to start.
+      # docker-compose.e2e.yml turns on direct against fake-zepto.
+      - IAM_NOTIFICATIONS_MODE=${IAM_NOTIFICATIONS_MODE:-log}
+      - ZEPTO_TOKEN=${ZEPTO_TOKEN:-}
+      - ZEPTO_FROM_ADDRESS=${ZEPTO_FROM_ADDRESS:-noreply@ivyevents.mk}
+      - ZEPTO_FROM_NAME=${ZEPTO_FROM_NAME:-Ivy Events}
     depends_on:
       postgres:
         condition: service_healthy
@@ -420,10 +374,6 @@ services:
       # IAM_BASE_URL feeds iam.client.* (runtime), NOT iam.provisioning.*.
       - IAM_PROVISIONING_BASE_URL=http://zm-iam-service:8383
       - IAM_PROVISIONING_TOKEN=local-dev-token
-      # Route ivy-be email through zm-notification-service over Kafka (async).
-      - KAFKA_BOOTSTRAP=kafka:29092
-      - NOTIFICATION_VIA_EVENTS=true
-      - NOTIFICATION_TOPIC=zm.notifications.v1
       # iam-manifest.yml interpolates ${APP_DOMAIN} at load time (ManifestLoader).
       # Local → localhost:5173 (the manifest also keeps a plain http://localhost:5173
       # redirect, so the derived https://${APP_DOMAIN} entry is just harmless extra).
@@ -507,5 +457,4 @@ services:
 
 volumes:
   pg_data:
-  kafka_data:
   ivy_uploads:
